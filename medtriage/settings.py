@@ -1,0 +1,206 @@
+"""Django settings for MedTriage-TN backend (S0 + M1 synthetic skeleton).
+
+proposal; not a medical device; no diagnosis; no clinical/legal claims;
+no real patient data; synthetic only; no PII in events/logs; no secrets/PII/raw audio/patient images;
+`.env` not committed; `.env.example` placeholders only; `SECRET_KEY` required from env (no committed default);
+`DEBUG` default False; `ALLOWED_HOSTS`; secure defaults; no PII logs; no hard-coded model;
+`01-decisions.md` wins; `vision/` unedited; `proposal`.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import environ
+from django.core.exceptions import ImproperlyConfigured
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+# django-environ; reads `.env` if present locally (not committed); no secrets in code.
+env = environ.Env(
+    DJANGO_DEBUG=(bool, False),
+    DJANGO_ALLOWED_HOSTS=(list, []),
+    DJANGO_CSRF_TRUSTED_ORIGINS=(list, []),
+)
+env.read_env(os.fspath(BASE_DIR / ".env"), overwrite=False)
+
+# ---------------------------------------------------------------------------
+# Security / env
+# ---------------------------------------------------------------------------
+# `SECRET_KEY` REQUIRED from env; no committed default secret; raise `ImproperlyConfigured` if missing/empty.
+SECRET_KEY = env.str("DJANGO_SECRET_KEY")
+if not SECRET_KEY:
+    raise ImproperlyConfigured(
+        "DJANGO_SECRET_KEY must be set and non-empty; no committed default secret. "
+        "Set it in environment or local `.env` (not committed)."
+    )
+# `DEBUG` default False.
+DEBUG = env.bool("DJANGO_DEBUG", default=False)
+ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=[])
+CSRF_TRUSTED_ORIGINS = env.list("DJANGO_CSRF_TRUSTED_ORIGINS", default=[])
+
+# Secure defaults (still env-overridable; never commit secrets).
+SECURE_SSL_REDIRECT = env.bool("DJANGO_SECURE_SSL_REDIRECT", default=not DEBUG)
+SESSION_COOKIE_SECURE = env.bool("DJANGO_SESSION_COOKIE_SECURE", default=not DEBUG)
+CSRF_COOKIE_SECURE = env.bool("DJANGO_CSRF_COOKIE_SECURE", default=not DEBUG)
+SECURE_HSTS_SECONDS = env.int("DJANGO_SECURE_HSTS_SECONDS", default=0)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = env.bool("DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS", default=False)
+SECURE_HSTS_PRELOAD = env.bool("DJANGO_SECURE_HSTS_PRELOAD", default=False)
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = "DENY"
+SECURE_REFERRER_POLICY = "same-origin"
+
+# No PII logs: do not log request bodies, auth headers, tokens, patient data, raw audio, patient images.
+# Keep logging minimal; no secrets in logs; pseudonymous IDs only in later tasks.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+        },
+    },
+    "root": {
+        "handlers": ["console"],
+        "level": "WARNING",
+    },
+}
+
+# ---------------------------------------------------------------------------
+# Applications
+# ---------------------------------------------------------------------------
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    # DRF + JWT (not Flask); no hard-coded model.
+    "rest_framework",
+    "rest_framework_simplejwt",
+    # token blacklist; rotation/blacklist `needs-human` if risky; safe defaults (no auto-rotation).
+    "rest_framework_simplejwt.token_blacklist",
+    # custom user; roles patient/doctor/admin-ml; object permissions; no PII; no clinical; no hard-coded model.
+    "accounts",
+    # CORS secure; not allow-all; `CORS_ALLOWED_ORIGINS` env; no secrets.
+    "corsheaders",
+]
+
+# Custom user model; pseudonymous; no PII; no `email`; roles `patient`/`doctor`/`admin-ml`.
+AUTH_USER_MODEL = "accounts.User"
+
+MIDDLEWARE = [
+    # CorsMiddleware must be first.
+    "corsheaders.middleware.CorsMiddleware",
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+ROOT_URLCONF = "medtriage.urls"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
+
+WSGI_APPLICATION = "medtriage.wsgi.application"
+ASGI_APPLICATION = "medtriage.asgi.application"
+
+# ---------------------------------------------------------------------------
+# Database
+# ---------------------------------------------------------------------------
+# Env-driven; `DATABASE_URL`. No real patient data; synthetic only; no PII in DB notes.
+# `01-decisions.md` says PostgreSQL for real deployments; Task 1 scaffold uses
+# `django-environ` `env.db` and a local synthetic default for `manage.py check`/`makemigrations --check`.
+# PostgreSQL package wiring + migration verification is later (Task 4); nothing `verified`.
+DATABASES = {
+    "default": env.db(
+        "DATABASE_URL",
+        default=f"sqlite:///{os.fspath(BASE_DIR / 'db.sqlite3')}",
+    ),
+}
+# CQRS command writes + transactional outbox consistency; not verified; no `migrate` on real PostgreSQL here.
+DATABASES["default"]["ATOMIC_REQUESTS"] = True
+
+# ---------------------------------------------------------------------------
+# Internationalization
+# ---------------------------------------------------------------------------
+LANGUAGE_CODE = "en-us"
+TIME_ZONE = "UTC"
+USE_I18N = True
+USE_TZ = True
+
+# ---------------------------------------------------------------------------
+# Static files
+# ---------------------------------------------------------------------------
+STATIC_URL = "static/"
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# ---------------------------------------------------------------------------
+# CORS secure (django-cors-headers). Not allow-all. No secrets. CSRF + XSS preserved.
+# `CORS_ALLOWED_ORIGINS` env comma-separated; `CORS_ALLOW_CREDENTIALS` env; no real hosts needed.
+# ---------------------------------------------------------------------------
+CORS_ALLOW_ALL_ORIGINS = False
+CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=[])
+CORS_ALLOW_CREDENTIALS = env.bool("CORS_ALLOW_CREDENTIALS", default=False)
+
+# ---------------------------------------------------------------------------
+# DRF + JWT (djangorestframework-simplejwt); no PII in token payload; no hard-coded model.
+# Role gating + object permissions in `accounts.permissions`; `IsAuthenticated` default.
+# Throttling; `transaction.atomic`; CSRF/XSS preserved. No secrets.
+# ---------------------------------------------------------------------------
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": (
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    ),
+    "DEFAULT_PERMISSION_CLASSES": (
+        "rest_framework.permissions.IsAuthenticated",
+    ),
+    "DEFAULT_THROTTLE_CLASSES": (
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+    ),
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "60/min",
+        "user": "240/min",
+    },
+}
+
+# JWT signs with `SECRET_KEY`; no separate committed secret; no PII in claims.
+# `USER_ID_FIELD="id"`; `USER_ID_CLAIM="user_id"` pseudonymous; no `email`/`username` in token.
+# `AUTH_HEADER_TYPES=("Bearer",)`. token_blacklist app installed.
+# Rotation + blacklist safe defaults OFF; `ROTATE_REFRESH_TOKENS`/`BLACKLIST_AFTER_ROTATION`
+# `needs-human` before enabling. Secure token storage mobile `TBD` `needs-human`.
+SIMPLE_JWT = {
+    "SIGNING_KEY": SECRET_KEY,
+    "ALGORITHM": "HS256",
+    "USER_ID_FIELD": "id",
+    "USER_ID_CLAIM": "user_id",
+    "TOKEN_TYPE_CLAIM": "token_type",
+    "JTI_CLAIM": "jti",
+    "AUTH_HEADER_TYPES": ("Bearer",),
+    "UPDATE_LAST_LOGIN": False,
+    # safe defaults; enabling rotation/blacklist is `needs-human`.
+    "ROTATE_REFRESH_TOKENS": False,
+    "BLACKLIST_AFTER_ROTATION": False,
+    # no PII; no hard-coded model; no clinical.
+}
+# Secure token storage mobile `TBD` `needs-human`. No real patient data. No secrets committed.

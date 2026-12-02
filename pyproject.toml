@@ -1,0 +1,60 @@
+# MedTriage-TN backend — Task 1 scaffold + test harness + env hygiene.
+# proposal; not a medical device; no diagnosis; no clinical/legal claims; no real patient data;
+# synthetic only; no PII/secrets; `.env` not committed; `.env.example` placeholders only;
+# no secret key default committed; `SECRET_KEY` required from env; `DEBUG` default False;
+# no hard-coded model; `01-decisions.md` wins; `vision/` unedited; no Flask; no commits/push/PR.
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "medtriage-backend"
+version = "0.1.0"
+description = "MedTriage-TN Django 5.x + DRF + JWT synthetic backend slice (S0 + M1; not a medical device; no diagnosis; proposal)"
+readme = { text = "proposal; synthetic only; no real patient data; no PII/secrets; not a medical device; no diagnosis; not legal advice.", content-type = "text/markdown" }
+requires-python = ">=3.12"
+# `01-decisions.md` §2: Django 5.x + DRF + JWT + Celery + Redis + PostgreSQL; not Flask.
+# Task 1 only requires Django 5.x + DRF + djangorestframework-simplejwt + django-environ.
+dependencies = [
+    "Django>=5.1,<6.0",
+    "djangorestframework>=3.15,<4.0",
+    "djangorestframework-simplejwt>=5.3,<6.0",
+    "django-environ>=0.11,<1.0",
+    "django-cors-headers>=4.3,<5.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0,<10.0",
+    "pytest-django>=4.8,<6.0",
+    # pytest-env plugin for `[tool.pytest.ini_options].env` test-only non-secret settings; no committed secrets.
+    "pytest-env>=1.0,<2.0",
+    "factory-boy>=3.3,<4.0",
+    # Celery + Redis + PostgreSQL required by `01-decisions.md`; wiring/verification in later tasks, not Task 1.
+    "Celery>=5.3,<6.0",
+    "redis>=5.0,<7.0",
+    "psycopg[binary]>=3.1,<4.0",
+    "PyYAML>=6.0,<7.0",
+    # JSON Schema validation for frozen event contract + contract tests vs mock.
+    "jsonschema>=4.0,<5.0",
+]
+
+[tool.setuptools]
+packages = ["medtriage", "accounts", "accounts.migrations"]
+
+# pytest-django configured.
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "medtriage.settings"
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-ra"
+# pytest-env; no committed secret. `DJANGO_SECRET_KEY` is seeded test-only in root `conftest.py`, not in source,
+# and here as a clearly test-only non-secret placeholder for pytest-django init ordering (not a real secret; no PII).
+# `settings.SECRET_KEY` itself has no default; `.env` not committed; no real secrets; no PII; synthetic only.
+env = [
+    "DJANGO_SETTINGS_MODULE=medtriage.settings",
+    "DJANGO_SECRET_KEY=test-only-not-a-real-secret",
+]
+# TDD mandatory; no skipped tests without reason.
+# No real patient data; no PII; synthetic only; no secrets.

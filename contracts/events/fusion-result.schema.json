@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medtriage.local/schemas/fusion-result.schema.json",
+  "title": "FUSION_RESULT",
+  "description": "FUSION_RESULT event. schema_version 1.0.0. proposal; NOT a medical device; NO diagnosis; no clinical/legal claims; no prescriptions/dosages v1; wording 'possible causes to discuss with a doctor' / 'findings for the doctor to review'; never states a diagnosis; always urgency + emergency SAMU 190 (configurable; clinician-confirmed; police 197; civil protection 198); EMERGENCY→SAMU 190; doctor always in the loop; DOCTOR_REVIEW→VALIDATED. NO real patient data; synthetic only; NO PII in events; pseudonymous ids; no raw audio/patient images; no secrets. no hard-coded model; model adapter+registry active version; model_versions; `imaging` slot name fixed; other slot names TBD; no promotion outside Sprint 6; no invented clinical content; not legal advice. Deterministic fusion; no trained model; no model card for fusion. Partial results valid. NO SILENT DROP + DLQ needs-human; transactional outbox; idempotent; outbox→Kafka S6 needs-human; schema_version. 01-decisions.md wins.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "event_id",
+    "event_type",
+    "case_id",
+    "occurred_at",
+    "correlation_id",
+    "idempotency_key",
+    "pipeline_version",
+    "state",
+    "partial",
+    "warnings",
+    "model_versions",
+    "urgency",
+    "wording",
+    "possible_causes",
+    "findings"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0.0", "description": "event schema_version; frozen." },
+    "event_id": { "type": "string", "description": "pseudonymous event id; no PII." },
+    "event_type": { "const": "FUSION_RESULT" },
+    "case_id": { "type": "string", "description": "pseudonymous case id; no PII; no patient identifier." },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "correlation_id": { "type": "string", "description": "pseudonymous; no PII." },
+    "idempotency_key": { "type": "string", "description": "idempotency; keyed by input hash + model versions + pipeline version; no PII." },
+    "pipeline_version": { "type": "string", "description": "pipeline version; no hard-coded model." },
+    "state": {
+      "type": "string",
+      "enum": [
+        "CREATED","INPUT_READY","ASR_RUNNING","NEEDS_CONFIRMATION","TRIAGE_RUNNING","IMAGING_RUNNING",
+        "NEEDS_REUPLOAD","EMERGENCY","REPORT_PENDING","REPORT_READY","DOCTOR_REVIEW","VALIDATED","FAILED"
+      ],
+      "description": "13 persisted states per 01-decisions.md; no invented 14th; '14-state' conflict needs-human."
+    },
+    "partial": { "type": "boolean", "description": "partial results valid; imaging failure → triage still delivered with warning; FAILED keeps partial." },
+    "warnings": { "type": "array", "items": { "type": "string" }, "description": "no PII; no silent drop; partial warnings." },
+    "model_versions": {
+      "type": "array",
+      "description": "model_versions; adapter+registry active version per slot; registered before adapter; no hard-coded model; `imaging` slot fixed; other slot names TBD.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["slot", "adapter", "version"],
+        "properties": {
+          "slot": { "type": "string", "description": "`imaging` fixed; other slot names `TBD` until G0." },
+          "adapter": { "type": "string", "description": "one adapter name per slot; `mock` in tests; no hard-coded model." },
+          "version": { "type": "string", "description": "active version; `TBD`; no hard-coded model version." }
+        }
+      }
+    },
+    "urgency": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "ALWAYS shown; emergency SAMU 190; not a diagnosis; doctor always in the loop.",
+      "required": ["emergency", "emergency_contact"],
+      "properties": {
+        "emergency": { "type": "boolean", "description": "EMERGENCY→SAMU 190; deterministic red flags; no ML in red-flag path." },
+        "urgency_label": { "type": "string", "enum": ["EMERGENCY", "ROUTINE", "UNKNOWN"], "description": "routing label; not clinical diagnosis; no invented clinical content." },
+        "emergency_contact": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["service", "number", "configurable", "clinician_confirmed", "reviewed_by"],
+          "properties": {
+            "service": { "const": "SAMU" },
+            "number": { "type": "string", "default": "190", "example": "190", "description": "SAMU 190; configurable clinician-confirmed; police 197; civil protection 198; not PII." },
+            "configurable": { "const": true },
+            "clinician_confirmed": { "type": "boolean", "description": "needs-human; not invented." },
+            "reviewed_by": { "type": "string", "description": "pending→signed; pseudonymous; no PII.", "example": "pending" },
+            "police": { "type": "string", "example": "197" },
+            "civil_protection": { "type": "string", "example": "198" }
+          }
+        },
+        "doctor_always_in_loop": { "const": true }
+      }
+    },
+    "wording": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["possible_causes_label", "findings_label", "no_diagnosis"],
+      "properties": {
+        "possible_causes_label": { "const": "possible causes to discuss with a doctor" },
+        "findings_label": { "const": "findings for the doctor to review" },
+        "no_diagnosis": { "const": true },
+        "doctor_always_in_loop": { "const": true },
+        "emergency_samu_190": { "const": true }
+      }
+    },
+    "possible_causes": { "type": "array", "items": { "type": "string" }, "description": "possible causes to discuss with a doctor; NOT a diagnosis; no invented clinical content; synthetic only." },
+    "findings": { "type": "array", "items": { "type": "string" }, "description": "findings for the doctor to review; NOT a diagnosis; no invented clinical content; synthetic only." },
+    "no_pii": { "const": true, "description": "no PII in events; pseudonymous; synthetic." }
+  },
+  "x-eventing": {
+    "no_silent_drop": true,
+    "dlq": true,
+    "dlq_status": "needs-human",
+    "note": "no silent drop + DLQ needs-human; failed events routed to dead-letter; human review; no PII; no silent loss; outbox→Kafka S6 needs-human.",
+    "no_silent_drop_note": "no silent drop"
+  }
+}

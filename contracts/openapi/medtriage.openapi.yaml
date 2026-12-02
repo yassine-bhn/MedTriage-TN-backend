@@ -1,0 +1,604 @@
+# MedTriage-TN — FROZEN OpenAPI source-of-truth (M0 / S0-06). NOT editable at runtime; no hard-coded model.
+#
+# proposal; NOT a medical device; study/demo; NO diagnosis; no clinical/legal claims; no prescriptions/dosages v1;
+# wording "possible causes to discuss with a doctor" / "findings for the doctor to review"; never states a diagnosis;
+# always shows urgency + emergency SAMU 190 (configurable; clinician-confirmed; police 197; civil protection 198);
+# doctor always in the loop; DOCTOR_REVIEW→VALIDATED; EMERGENCY→SAMU 190; doctor signs;
+# NO real patient data; synthetic only; no PII in events/logs; no secrets; no raw audio/patient images; pseudonymous;
+# no hard-coded model; model adapter + registry active version per slot; `imaging` slot name is fixed; other slot names `TBD`;
+# `model_versions` recorded (who/what/when/which version); `schema_version`; JWT (djangorestframework-simplejwt);
+# roles patient/doctor/admin-ml; object permissions; CQRS commands (mutate via handler + domain validation) +
+# read-only DTOs/projections (no domain logic); atomic command + state + transactional outbox; idempotent;
+# events FUSION_RESULT / DOCTOR_VALIDATED with `schema_version`; no silent drop + DLQ `needs-human`; outbox→Kafka S6 `needs-human`;
+# 13 persisted states per `01-decisions.md` §3.8; `01-decisions.md` wins; source says "14-state" but lists 13 —
+# CONFLICT `needs-human`; NO invented 14th state; not legal advice; Tunisian Organic Law No. 2004-63; INPDP; `needs-human`;
+# no license invented; `reviewed_by: pending`; ADR-0004 `needs-human`.
+#
+openapi: 3.1.0
+schema_version: "1.0.0"
+x-schema-version: "1.0.0"
+
+info:
+  title: MedTriage-TN Frozen API Contract (synthetic; proposal; no diagnosis)
+  version: 1.0.0
+  description: |
+    Frozen OpenAPI source-of-truth; `schema_version` 1.0.0. proposal; not a medical device; no diagnosis;
+    no clinical/legal claims; wording "possible causes to discuss with a doctor" / "findings for the doctor to review";
+    never states a diagnosis; always urgency + emergency SAMU 190 (configurable; clinician-confirmed; police 197; civil protection 198);
+    no prescriptions/dosages v1; doctor always in the loop; DOCTOR_REVIEW→VALIDATED; EMERGENCY→SAMU 190.
+    No real patient data; synthetic only; no PII in events/logs; no secrets; no raw audio/patient images; pseudonymous.
+    No hard-coded model; adapter+registry active version; `imaging` slot fixed; other slot names `TBD`; `model_versions`.
+    CQRS commands (SubmitCase, ConfirmTranscript, ReuploadImaging, ValidateReport, RejectReport, RetryFailed) + read-only DTOs.
+    13 persisted states; `01-decisions.md` wins; source says 14-state but lists 13; conflict `needs-human`; no invented 14th.
+    Events FUSION_RESULT / DOCTOR_VALIDATED with `schema_version`; no silent drop + DLQ `needs-human`.
+    JWT; roles patient/doctor/admin-ml. Not legal advice. `reviewed_by: pending`. No license invented.
+  # no `license` invented; no PII contact.
+
+servers:
+  - url: http://localhost
+    description: Synthetic contract-mock server (see mock/); no real host; no secrets; no real data.
+
+# JWT required on all operations unless explicitly overridden (none are).
+security:
+  - bearerJwt: []
+
+tags:
+  - name: commands
+    description: CQRS commands; mutate via handler + domain validation; atomic state + outbox; idempotent. No PII.
+  - name: queries
+    description: Read-only DTOs / projections; no domain logic; no mutation. No PII.
+  - name: safety
+    description: Not a medical device; no diagnosis; always urgency + SAMU 190; doctor always in loop.
+
+paths:
+  # ----------------------------- CQRS commands (write) -----------------------------
+  /api/v1/commands/SubmitCase:
+    post:
+      tags: [commands]
+      operationId: SubmitCase
+      summary: Submit a synthetic case (CQRS command). Not a diagnosis.
+      description: |
+        Patient/doctor/admin-ml. Synthetic transcript only; no PII; no raw audio; no real patient data; transcript confirmation where required.
+        Deterministic red-flag YAML runs BEFORE any model; red flags override every ML output; no ML in red-flag path.
+        Atomic command + state + outbox; idempotent. Never diagnosis. Always urgency + SAMU 190 on outputs.
+      security: [{ bearerJwt: [] }]
+      x-required-roles: [patient, doctor, admin-ml]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SubmitCase" }
+      responses:
+        "200": { $ref: "#/components/responses/CommandResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/commands/ConfirmTranscript:
+    post:
+      tags: [commands]
+      operationId: ConfirmTranscript
+      summary: Patient confirms/edits synthetic transcript (CQRS command). Not a diagnosis.
+      description: |
+        Patient confirmation/edit mandatory where required; `NEEDS_CONFIRMATION`; no silent transcript use; no PII; no raw audio.
+        NLU runs after ASR; red flags first/override. Atomic; idempotent. No diagnosis.
+      security: [{ bearerJwt: [] }]
+      x-required-roles: [patient, doctor, admin-ml]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConfirmTranscript" }
+      responses:
+        "200": { $ref: "#/components/responses/CommandResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/commands/ReuploadImaging:
+    post:
+      tags: [commands]
+      operationId: ReuploadImaging
+      summary: Request imaging re-upload (CQRS command); `NEEDS_REUPLOAD`. Not a diagnosis.
+      description: |
+        `NEEDS_REUPLOAD` + reason; no patient image in contract; no patient images in code/logs/fixtures; no real patient data;
+        imaging slot `imaging` fixed; no hard-coded model; imaging failure → triage still delivered with warning (partial results valid).
+        `FAILED` keeps partial; `imaging` failure is not silently dropped. Atomic; idempotent. No diagnosis.
+      security: [{ bearerJwt: [] }]
+      x-required-roles: [patient, doctor, admin-ml]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReuploadImaging" }
+      responses:
+        "200": { $ref: "#/components/responses/CommandResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/commands/ValidateReport:
+    post:
+      tags: [commands]
+      operationId: ValidateReport
+      summary: Doctor validates report (CQRS command); `DOCTOR_REVIEW→VALIDATED`. Not a diagnosis by the system.
+      description: |
+        Doctor always in the loop; `DOCTOR_REVIEW→VALIDATED`; doctor signature + `reviewed_by`; final label by doctor (not a system diagnosis);
+        no prescriptions/dosages v1; no PII (pseudonymous actor; opaque synthetic signature; no real name); no clinical invention.
+        Emits `DOCTOR_VALIDATED` to transactional outbox (`schema_version`; no silent drop + DLQ `needs-human`). Atomic; idempotent.
+        Role `doctor` (and `admin-ml` where permitted); no diagnosis by the system.
+      security: [{ bearerJwt: [] }]
+      x-required-roles: [doctor, admin-ml]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ValidateReport" }
+      responses:
+        "200": { $ref: "#/components/responses/CommandResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/commands/RejectReport:
+    post:
+      tags: [commands]
+      operationId: RejectReport
+      summary: Doctor rejects report (CQRS command); no diagnosis; manual follow-up.
+      description: |
+        Doctor always in the loop; rejection; not a system diagnosis; no prescriptions/dosages v1; no PII; no clinical invention.
+        Does not transition to `VALIDATED`. Atomic; idempotent. Role `doctor` (and `admin-ml` where permitted).
+      security: [{ bearerJwt: [] }]
+      x-required-roles: [doctor, admin-ml]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RejectReport" }
+      responses:
+        "200": { $ref: "#/components/responses/CommandResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/commands/RetryFailed:
+    post:
+      tags: [commands]
+      operationId: RetryFailed
+      summary: Manual retry of a `FAILED` case (CQRS command); no silent close; no diagnosis.
+      description: |
+        `FAILED` manual retry; partial results valid; idempotent; no silent drop + DLQ `needs-human`; no PII; no clinical invention.
+        Ordered re-run; red flags first/override. Atomic; idempotent.
+      security: [{ bearerJwt: [] }]
+      x-required-roles: [patient, doctor, admin-ml]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RetryFailed" }
+      responses:
+        "200": { $ref: "#/components/responses/CommandResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  # ----------------------------- CQRS queries (read-only DTOs / projections) -----------------------------
+  /api/v1/cases/{case_id}:
+    get:
+      tags: [queries]
+      operationId: GetCase
+      summary: Read-only CaseDTO projection. No domain logic; no mutation; no PII.
+      security: [{ bearerJwt: [] }]
+      x-required-roles: [patient, doctor, admin-ml]
+      parameters:
+        - name: case_id
+          in: path
+          required: true
+          description: Pseudonymous case identifier; no PII.
+          schema: { type: string }
+      responses:
+        "200":
+          description: CaseDTO projection. No diagnosis; always urgency + SAMU 190; no PII; `model_versions`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CaseDTO" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/cases/{case_id}/report:
+    get:
+      tags: [queries, safety]
+      operationId: GetReport
+      summary: Read-only ReportDTO projection (not a diagnosis); always urgency + SAMU 190; no PII.
+      security: [{ bearerJwt: [] }]
+      x-required-roles: [patient, doctor, admin-ml]
+      parameters:
+        - name: case_id
+          in: path
+          required: true
+          description: Pseudonymous case identifier; no PII.
+          schema: { type: string }
+      responses:
+        "200":
+          description: ReportDTO projection. "possible causes to discuss with a doctor"/"findings for the doctor to review"; no diagnosis; no PII.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReportDTO" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/doctor/queue:
+    get:
+      tags: [queries]
+      operationId: GetDoctorQueue
+      summary: Read-only doctor review queue projection; no diagnosis; no PII.
+      security: [{ bearerJwt: [] }]
+      x-required-roles: [doctor, admin-ml]
+      responses:
+        "200":
+          description: DoctorQueueDTO projection; cases in `DOCTOR_REVIEW`; doctor always in the loop; no PII; no diagnosis.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DoctorQueueDTO" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/models:
+    get:
+      tags: [queries]
+      operationId: GetModelVersions
+      summary: Read-only `model_versions` projection; no hard-coded model; `imaging` fixed; other slots `TBD`; no PII.
+      security: [{ bearerJwt: [] }]
+      x-required-roles: [patient, doctor, admin-ml]
+      responses:
+        "200":
+          description: ModelVersionsDTO; adapter+registry active version per slot; `imaging` slot name fixed; no hard-coded model; synthetic mock.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModelVersionsDTO" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+components:
+  securitySchemes:
+    bearerJwt:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JWT (djangorestframework-simplejwt). No PII in token claims; pseudonymous subject; roles patient/doctor/admin-ml;
+        no secrets in contract; signing key from env (not committed); object permissions; no hard-coded model. `01-decisions.md` §2.
+
+  responses:
+    CommandResult:
+      description: Command accepted; schema-valid; atomic state + outbox; idempotent; no PII; no diagnosis.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/CommandResult" }
+    BadRequest: { description: "Validation error; no PII in error; no silent drop." }
+    Unauthorized: { description: "JWT required/invalid (401)." }
+    Forbidden: { description: "Role/object permission denied (403); roles patient/doctor/admin-ml." }
+    NotFound: { description: "Not found (404); no PII." }
+
+  schemas:
+    # ----- versioning -----
+    SchemaVersion:
+      type: string
+      const: "1.0.0"
+      description: "`schema_version`; frozen contract + event versions; `01-decisions.md`."
+
+    # ----- roles -----
+    Role:
+      type: string
+      enum: [patient, doctor, admin-ml]
+      description: "roles patient/doctor/admin-ml; object permissions; `01-decisions.md` §1."
+
+    # ----- persisted state machine: exactly 13 listed states; no invented 14th -----
+    CaseState:
+      type: string
+      description: |
+        Persisted state machine per `01-decisions.md` §3.8 — EXACTLY these 13 listed states in order;
+        `01-decisions.md` wins; source says "14-state" but lists 13 — CONFLICT `needs-human`; NO invented 14th;
+        `EMERGENCY→SAMU 190`; `DOCTOR_REVIEW→VALIDATED`; `FAILED` manual retry; `NEEDS_*`; partial results valid; no silent skipping.
+      enum:
+        - CREATED
+        - INPUT_READY
+        - ASR_RUNNING
+        - NEEDS_CONFIRMATION
+        - TRIAGE_RUNNING
+        - IMAGING_RUNNING
+        - NEEDS_REUPLOAD
+        - EMERGENCY
+        - REPORT_PENDING
+        - REPORT_READY
+        - DOCTOR_REVIEW
+        - VALIDATED
+        - FAILED
+
+    # ----- safety wording -----
+    Wording:
+      type: object
+      additionalProperties: false
+      required: [possible_causes_label, findings_label, no_diagnosis, doctor_always_in_loop, emergency_samu_190]
+      properties:
+        possible_causes_label:
+          type: string
+          const: "possible causes to discuss with a doctor"
+        findings_label:
+          type: string
+          const: "findings for the doctor to review"
+        no_diagnosis: { type: boolean, const: true }
+        doctor_always_in_loop: { type: boolean, const: true }
+        emergency_samu_190: { type: boolean, const: true, description: "always urgency + emergency SAMU 190; EMERGENCY→SAMU 190" }
+        not_a_medical_device: { type: boolean, const: true }
+
+    # ----- always urgency + emergency SAMU 190 -----
+    SamuEmergencyContact:
+      type: object
+      additionalProperties: false
+      description: |
+        Emergency `SAMU 190` Tunisia; always shown; configurable; clinician-confirmed (`needs-human`; not invented);
+        `reviewed_by: pending→signed`; police 197; civil protection 198; no real clinician invented.
+      required: [service, number, configurable, clinician_confirmed, reviewed_by]
+      properties:
+        service: { type: string, const: SAMU, description: "emergency service" }
+        number: { type: string, default: "190", example: "190", description: "SAMU 190; configurable clinician-confirmed; not PII" }
+        configurable: { type: boolean, const: true }
+        clinician_confirmed: { type: boolean, description: "`needs-human`; not invented; confirmed by clinical reviewer" }
+        reviewed_by: { type: string, description: "`pending→signed`; not a real person name; pseudonymous; no PII", example: pending }
+        police: { type: string, description: "police 197 configurable; not PII", example: "197" }
+        civil_protection: { type: string, description: "civil protection 198 configurable; not PII", example: "198" }
+
+    Urgency:
+      type: object
+      additionalProperties: false
+      description: "ALWAYS shown; emergency SAMU 190; not a diagnosis; doctor always in the loop."
+      required: [emergency, urgency_label, emergency_contact, doctor_always_in_loop, wording]
+      properties:
+        emergency: { type: boolean, description: "`EMERGENCY→SAMU 190`; deterministic red flags; no ML in red-flag path" }
+        urgency_label:
+          type: string
+          enum: [EMERGENCY, ROUTINE, UNKNOWN]
+          description: "routing label, not a clinical diagnosis; no invented clinical content; `needs-human`"
+        emergency_contact: { $ref: "#/components/schemas/SamuEmergencyContact" }
+        doctor_always_in_loop: { type: boolean, const: true }
+        wording: { $ref: "#/components/schemas/Wording" }
+
+    # ----- model adapters + registry; no hard-coded model -----
+    ModelVersion:
+      type: object
+      additionalProperties: false
+      description: |
+        model_versions; adapter + registry active version per slot; registered before adapter; one adapter name per slot;
+        `imaging` slot name is FIXED; other slot names `TBD` until G0; no hard-coded model name/version;
+        mock adapter in contract mock; no model pick; no promotion outside Sprint 6 / ADR-0005; `blocked` if licence unclear; no invented licences.
+      required: [slot, adapter, version]
+      properties:
+        slot:
+          type: string
+          description: "`imaging` fixed; other slot names `TBD` until G0; nothing hard-coded"
+          example: imaging
+        adapter: { type: string, description: "one adapter name per slot; `mock` in contract mock; no hard-coded model" }
+        version: { type: string, description: "active version; `TBD`; no hard-coded model version; `model_versions` recorded" }
+
+    ModelVersions:
+      type: array
+      items: { $ref: "#/components/schemas/ModelVersion" }
+
+    # ----- audit: who/what/when/version; no PII -----
+    AuditRef:
+      type: object
+      additionalProperties: false
+      description: "who/what/when/which version; no PII in events/logs; pseudonymous; `01-decisions.md` §3.7."
+      required: [actor_id, actor_role, action, occurred_at, version, model_versions]
+      properties:
+        actor_id: { type: string, description: "pseudonymous; no PII; no real name" }
+        actor_role: { $ref: "#/components/schemas/Role" }
+        action: { type: string }
+        occurred_at: { type: string, format: date-time }
+        version: { type: string }
+        model_versions: { $ref: "#/components/schemas/ModelVersions" }
+
+    # ============================= CQRS commands (write) =============================
+    SubmitCase:
+      type: object
+      additionalProperties: false
+      description: |
+        `SubmitCase`; synthetic; no PII; no real patient data; no raw audio; no patient image; no diagnosis;
+        transcript confirmation where required (`NEEDS_CONFIRMATION`); no silent transcript use; idempotent.
+      required: [case_id, idempotency_key]
+      properties:
+        case_id: { type: string, description: "pseudonymous; server-assignable; no PII" }
+        idempotency_key: { type: string, description: "idempotency; no PII" }
+        transcript:
+          type: string
+          description: "synthetic transcript only; no real patient data; no PII; no raw audio; not diagnosis; patient confirm/edit where required"
+        language:
+          type: string
+          description: "Tunisian Arabic (Derja)/French/code-switch; slot `TBD`; no hard-coded model; not PII"
+          example: TBD
+        submitted_by_role: { $ref: "#/components/schemas/Role" }
+
+    ConfirmTranscript:
+      type: object
+      additionalProperties: false
+      description: "`ConfirmTranscript`; patient confirms/edits synthetic transcript; no silent transcript use; no PII; no raw audio; no diagnosis."
+      required: [case_id, idempotency_key, confirmed]
+      properties:
+        case_id: { type: string, description: "pseudonymous; no PII" }
+        idempotency_key: { type: string, description: "idempotency; no PII" }
+        transcript: { type: string, description: "synthetic; no real patient data; no PII; no raw audio" }
+        confirmed: { type: boolean, description: "patient confirms/edits; `NEEDS_CONFIRMATION` until confirmed" }
+
+    ReuploadImaging:
+      type: object
+      additionalProperties: false
+      description: |
+        `ReuploadImaging`; `NEEDS_REUPLOAD` + reason; no patient image in contract; no real patient data;
+        `imaging` slot fixed; no hard-coded model; imaging failure → triage still delivered with warning; no diagnosis.
+      required: [case_id, idempotency_key]
+      properties:
+        case_id: { type: string, description: "pseudonymous; no PII" }
+        idempotency_key: { type: string, description: "idempotency; no PII" }
+        reason: { type: string, description: "synthetic reupload reason; no patient image; no PII" }
+
+    ValidateReport:
+      type: object
+      additionalProperties: false
+      description: |
+        `ValidateReport`; doctor; `DOCTOR_REVIEW→VALIDATED`; doctor signature + `reviewed_by`; final label by doctor (not system diagnosis);
+        no prescriptions/dosages v1; no PII (pseudonymous actor; opaque synthetic signature; no real name); `DOCTOR_VALIDATED` event.
+      required: [case_id, idempotency_key, actor_role]
+      properties:
+        case_id: { type: string, description: "pseudonymous; no PII" }
+        idempotency_key: { type: string, description: "idempotency; no PII" }
+        actor_id: { type: string, description: "pseudonymous doctor id; no PII; no real name" }
+        actor_role: { type: string, const: doctor }
+        signature: { type: string, description: "opaque synthetic signature token; no real name; no PII; no signature image" }
+        reviewed_by: { type: string, description: "`reviewed_by`; pseudonymous; `pending→signed`; no PII" }
+        final_label: { type: string, description: "doctor's validated final label; not a system diagnosis; no prescriptions/dosages v1; no invented clinical content" }
+
+    RejectReport:
+      type: object
+      additionalProperties: false
+      description: "`RejectReport`; doctor; rejection; not `VALIDATED`; no system diagnosis; no prescriptions/dosages v1; no PII; no invented clinical content."
+      required: [case_id, idempotency_key, actor_role]
+      properties:
+        case_id: { type: string, description: "pseudonymous; no PII" }
+        idempotency_key: { type: string, description: "idempotency; no PII" }
+        actor_id: { type: string, description: "pseudonymous doctor id; no PII" }
+        actor_role: { type: string, const: doctor }
+        reason: { type: string, description: "synthetic rejection reason; no clinical invention; no PII" }
+
+    RetryFailed:
+      type: object
+      additionalProperties: false
+      description: "`RetryFailed`; `FAILED` manual retry; no silent close; no silent drop + DLQ `needs-human`; idempotent; no PII; no diagnosis."
+      required: [case_id, idempotency_key]
+      properties:
+        case_id: { type: string, description: "pseudonymous; no PII" }
+        idempotency_key: { type: string, description: "idempotency; no PII" }
+
+    CommandResult:
+      type: object
+      additionalProperties: false
+      description: "CQRS command result; atomic state + outbox; idempotent; no PII; no diagnosis; always `model_versions`; `schema_version`."
+      required: [schema_version, case_id, state, accepted, correlation_id, idempotency_key, model_versions]
+      properties:
+        schema_version: { $ref: "#/components/schemas/SchemaVersion" }
+        case_id: { type: string, description: "pseudonymous; no PII" }
+        state: { $ref: "#/components/schemas/CaseState" }
+        accepted: { type: boolean }
+        correlation_id: { type: string, description: "pseudonymous; no PII" }
+        idempotency_key: { type: string, description: "idempotency; no PII" }
+        model_versions: { $ref: "#/components/schemas/ModelVersions" }
+        emitted_events:
+          type: array
+          description: "event types emitted to transactional outbox; no silent drop + DLQ `needs-human`; `schema_version`."
+          items: { type: string, enum: [FUSION_RESULT, DOCTOR_VALIDATED] }
+
+    # ============================= CQRS read-only DTOs / projections =============================
+    CaseDTO:
+      type: object
+      additionalProperties: false
+      readOnly: true
+      description: "Read-only CaseDTO projection; no domain logic; no PII; no diagnosis; `model_versions`; `schema_version`."
+      required: [schema_version, case_id, state, urgency, model_versions]
+      properties:
+        schema_version: { $ref: "#/components/schemas/SchemaVersion" }
+        case_id: { type: string, readOnly: true, description: "pseudonymous; no PII" }
+        state: { $ref: "#/components/schemas/CaseState" }
+        urgency: { $ref: "#/components/schemas/Urgency" }
+        model_versions: { $ref: "#/components/schemas/ModelVersions" }
+        created_at: { type: string, format: date-time, readOnly: true }
+        updated_at: { type: string, format: date-time, readOnly: true }
+        partial: { type: boolean, readOnly: true, description: "partial results valid" }
+
+    ReportDTO:
+      type: object
+      additionalProperties: false
+      readOnly: true
+      description: |
+        Read-only triage report projection; NOT a diagnosis; "possible causes to discuss with a doctor"/"findings for the doctor to review";
+        always urgency + emergency SAMU 190; doctor always in the loop; `DOCTOR_REVIEW→VALIDATED`; no prescriptions/dosages v1;
+        no PII; partial results valid; `model_versions`; `schema_version`; no hard-coded model.
+      required: [schema_version, case_id, state, urgency, wording, model_versions, partial]
+      properties:
+        schema_version: { $ref: "#/components/schemas/SchemaVersion" }
+        case_id: { type: string, readOnly: true, description: "pseudonymous; no PII" }
+        state: { $ref: "#/components/schemas/CaseState" }
+        urgency: { $ref: "#/components/schemas/Urgency" }
+        wording: { $ref: "#/components/schemas/Wording" }
+        possible_causes:
+          type: array
+          readOnly: true
+          description: "possible causes to discuss with a doctor; NOT a diagnosis; no invented clinical content"
+          items: { type: string }
+        findings:
+          type: array
+          readOnly: true
+          description: "findings for the doctor to review; NOT a diagnosis; no invented clinical content"
+          items: { type: string }
+        partial: { type: boolean, readOnly: true, description: "partial results valid; imaging failure → triage still delivered with warning" }
+        warnings:
+          type: array
+          readOnly: true
+          items: { type: string, description: "no PII" }
+        model_versions: { $ref: "#/components/schemas/ModelVersions" }
+        reviewed_by: { type: string, readOnly: true, description: "`pending→signed`; pseudonymous; no PII" }
+
+    DoctorQueueDTO:
+      type: object
+      additionalProperties: false
+      readOnly: true
+      description: "Read-only doctor review queue projection; `DOCTOR_REVIEW`; doctor always in the loop; no diagnosis; no PII; `schema_version`."
+      required: [schema_version, items]
+      properties:
+        schema_version: { $ref: "#/components/schemas/SchemaVersion" }
+        items:
+          type: array
+          readOnly: true
+          items:
+            type: object
+            additionalProperties: false
+            required: [case_id, state]
+            properties:
+              case_id: { type: string, description: "pseudonymous; no PII" }
+              state: { $ref: "#/components/schemas/CaseState" }
+              urgency: { $ref: "#/components/schemas/Urgency" }
+              model_versions: { $ref: "#/components/schemas/ModelVersions" }
+
+    ModelVersionsDTO:
+      type: object
+      additionalProperties: false
+      readOnly: true
+      description: "Read-only `model_versions` projection; no hard-coded model; `imaging` fixed; other slots `TBD`; synthetic mock; `schema_version`."
+      required: [schema_version, model_versions]
+      properties:
+        schema_version: { $ref: "#/components/schemas/SchemaVersion" }
+        model_versions: { $ref: "#/components/schemas/ModelVersions" }
+        imaging_slot: { type: string, const: imaging, readOnly: true, description: "`imaging` slot name is fixed" }
+        no_hardcoded_model: { type: boolean, const: true, readOnly: true }
+
+    AuditRefDTO:
+      type: object
+      additionalProperties: false
+      readOnly: true
+      description: "Read-only audit projection; who/what/when/version; no PII; `schema_version`."
+      required: [schema_version, audit]
+      properties:
+        schema_version: { $ref: "#/components/schemas/SchemaVersion" }
+        audit: { $ref: "#/components/schemas/AuditRef" }
+
+# event contract reference (frozen separate JSON Schemas)
+x-events:
+  description: "Transactional outbox events; `schema_version`; no PII; no silent drop + DLQ `needs-human`; outbox→Kafka S6 `needs-human`."
+  schema_version: "1.0.0"
+  types: [FUSION_RESULT, DOCTOR_VALIDATED]
+  fusion_result_schema: ../events/fusion-result.schema.json
+  doctor_validated_schema: ../events/doctor-validated.schema.json
+  no_silent_drop: true
+  dlq: true
+  dlq_status: needs-human

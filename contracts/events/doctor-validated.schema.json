@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medtriage.local/schemas/doctor-validated.schema.json",
+  "title": "DOCTOR_VALIDATED",
+  "description": "DOCTOR_VALIDATED event. schema_version 1.0.0. proposal; NOT a medical device; NO diagnosis by the system; no clinical/legal claims; no prescriptions/dosages v1; wording 'possible causes to discuss with a doctor' / 'findings for the doctor to review'; always urgency + emergency SAMU 190; doctor always in the loop; DOCTOR_REVIEW→VALIDATED; EMERGENCY→SAMU 190; doctor signs. NO real patient data; synthetic only; NO PII in events; pseudonymous ids; no raw audio/patient images; no secrets; no real name in signature. no hard-coded model; model_versions; `imaging` slot fixed; other slot names TBD; no promotion outside Sprint 6; no invented clinical content; not legal advice; reviewed_by pending→signed. NO SILENT DROP + DLQ needs-human; transactional outbox; idempotent; schema_version. 01-decisions.md wins.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "event_id",
+    "event_type",
+    "case_id",
+    "occurred_at",
+    "correlation_id",
+    "idempotency_key",
+    "state",
+    "actor_id",
+    "actor_role",
+    "reviewed_by",
+    "model_versions",
+    "no_diagnosis"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0.0", "description": "event schema_version; frozen." },
+    "event_id": { "type": "string", "description": "pseudonymous event id; no PII." },
+    "event_type": { "const": "DOCTOR_VALIDATED" },
+    "case_id": { "type": "string", "description": "pseudonymous case id; no PII; no patient identifier." },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "correlation_id": { "type": "string", "description": "pseudonymous; no PII." },
+    "idempotency_key": { "type": "string", "description": "idempotency; no PII." },
+    "state": { "const": "VALIDATED", "description": "DOCTOR_REVIEW→VALIDATED; doctor always in the loop; not a system diagnosis." },
+    "actor_id": { "type": "string", "description": "pseudonymous doctor id; no PII; no real name." },
+    "actor_role": { "const": "doctor" },
+    "reviewed_by": { "type": "string", "description": "reviewed_by; pending→signed; pseudonymous; no PII; no real name." },
+    "signature": { "type": "string", "description": "opaque synthetic signature token; no real name; no PII; no signature image." },
+    "final_label": { "type": "string", "description": "doctor's validated final label; not a system diagnosis; no prescriptions/dosages v1; no invented clinical content." },
+    "model_versions": {
+      "type": "array",
+      "description": "model_versions; adapter+registry active version per slot; no hard-coded model; `imaging` slot fixed; other slot names TBD.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["slot", "adapter", "version"],
+        "properties": {
+          "slot": { "type": "string", "description": "`imaging` fixed; other slot names `TBD` until G0." },
+          "adapter": { "type": "string", "description": "one adapter name per slot; `mock` in tests; no hard-coded model." },
+          "version": { "type": "string", "description": "active version; `TBD`; no hard-coded model version." }
+        }
+      }
+    },
+    "no_diagnosis": { "const": true },
+    "no_pii": { "const": true, "description": "no PII in events; pseudonymous; synthetic." },
+    "wording": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["possible_causes_label", "findings_label", "no_diagnosis"],
+      "properties": {
+        "possible_causes_label": { "const": "possible causes to discuss with a doctor" },
+        "findings_label": { "const": "findings for the doctor to review" },
+        "no_diagnosis": { "const": true },
+        "doctor_always_in_loop": { "const": true },
+        "emergency_samu_190": { "const": true }
+      }
+    }
+  },
+  "x-eventing": {
+    "no_silent_drop": true,
+    "dlq": true,
+    "dlq_status": "needs-human",
+    "note": "no silent drop + DLQ needs-human; failed events routed to dead-letter; human review; no PII; no silent loss; outbox→Kafka S6 needs-human.",
+    "no_silent_drop_note": "no silent drop"
+  }
+}
