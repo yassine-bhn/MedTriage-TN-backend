@@ -1,0 +1,1 @@
+"""MedTriage-TN triage CQRS slice. Non-clinical transport; no diagnosis; no PII in events/logs."""

@@ -11,6 +11,8 @@ from django.urls import include, path
 
 urlpatterns = [
     path("admin/", admin.site.urls),
-    # Task 3: custom user + JWT token endpoints + role-gated views; no PII; no clinical.
+    # custom user + JWT token endpoints + role-gated views; no PII in events/logs; no clinical output.
     path("api/accounts/", include("accounts.urls")),
+    # triage CQRS slice; contract paths under /api/v1/.
+    path("", include("triage.urls")),
 ]

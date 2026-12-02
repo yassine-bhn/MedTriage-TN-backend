@@ -82,8 +82,12 @@ INSTALLED_APPS = [
     "rest_framework_simplejwt",
     # token blacklist; rotation/blacklist `needs-human` if risky; safe defaults (no auto-rotation).
     "rest_framework_simplejwt.token_blacklist",
-    # custom user; roles patient/doctor/admin-ml; object permissions; no PII; no clinical; no hard-coded model.
+    # custom user; roles patient/doctor/admin-ml; object permissions; no PII in events/logs; no hard-coded model.
     "accounts",
+    # minimal non-clinical CQRS triage slice; no clinical fields; no diagnosis; no model in this slice.
+    "triage",
+    # SQL + Redis hybrid document store; no clinical data; no PII in events/logs; no secrets.
+    "hybrid",
     # CORS secure; not allow-all; `CORS_ALLOWED_ORIGINS` env; no secrets.
     "corsheaders",
 ]
@@ -136,8 +140,30 @@ DATABASES = {
         default=f"sqlite:///{os.fspath(BASE_DIR / 'db.sqlite3')}",
     ),
 }
-# CQRS command writes + transactional outbox consistency; not verified; no `migrate` on real PostgreSQL here.
+# CQRS command writes + transactional outbox consistency; production PostgreSQL; no `migrate` on real PostgreSQL here.
 DATABASES["default"]["ATOMIC_REQUESTS"] = True
+
+# ---------------------------------------------------------------------------
+# Redis cache + Celery broker + SQL + Redis hybrid NoSQL
+# ---------------------------------------------------------------------------
+# SQL + Redis hybrid chosen by user. Production Kafka + Spark + HDFS + HBase remain separate (`01-decisions.md` §9).
+# Redis for cache, Celery broker/result, and NoSQL key-value/document mirror. No secrets in code; no PII in events/logs.
+REDIS_URL = env.str("REDIS_URL", default="redis://localhost:6379/0")
+REDIS_CACHE_URL = env.str("REDIS_CACHE_URL", default=REDIS_URL)
+REDIS_NOSQL_URL = env.str("REDIS_NOSQL_URL", default="redis://localhost:6379/2")
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": REDIS_CACHE_URL,
+    },
+}
+
+CELERY_BROKER_URL = env.str("CELERY_BROKER_URL", default="redis://localhost:6379/3")
+CELERY_RESULT_BACKEND = env.str("CELERY_RESULT_BACKEND", default="redis://localhost:6379/4")
+CELERY_TASK_ALWAYS_EAGER = env.bool("CELERY_TASK_ALWAYS_EAGER", default=False)
+CELERY_TASK_EAGER_PROPAGATES = env.bool("CELERY_TASK_EAGER_PROPAGATES", default=True)
+CELERY_TIMEZONE = "UTC"
+
 
 # ---------------------------------------------------------------------------
 # Internationalization

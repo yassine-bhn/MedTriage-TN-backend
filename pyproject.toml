@@ -22,6 +22,11 @@ dependencies = [
     "djangorestframework-simplejwt>=5.3,<6.0",
     "django-environ>=0.11,<1.0",
     "django-cors-headers>=4.3,<5.0",
+    # `01-decisions.md` §2: Celery + Redis + PostgreSQL production stack.
+    "Celery>=5.3,<6.0",
+    "redis>=5.0,<7.0",
+    "psycopg[binary]>=3.1,<4.0",
+    "PyYAML>=6.0,<7.0",
 ]
 
 [project.optional-dependencies]
@@ -41,7 +46,15 @@ dev = [
 ]
 
 [tool.setuptools]
-packages = ["medtriage", "accounts", "accounts.migrations"]
+packages = [
+    "medtriage",
+    "accounts",
+    "accounts.migrations",
+    "triage",
+    "triage.migrations",
+    "hybrid",
+    "hybrid.migrations",
+]
 
 # pytest-django configured.
 [tool.pytest.ini_options]
