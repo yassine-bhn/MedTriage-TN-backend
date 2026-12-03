@@ -1,0 +1,1 @@
+"""SQL + Redis hybrid storage. No clinical data; no PII in events/logs; no secrets."""

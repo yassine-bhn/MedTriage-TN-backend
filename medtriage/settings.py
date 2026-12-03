@@ -82,10 +82,16 @@ INSTALLED_APPS = [
     "rest_framework_simplejwt",
     # token blacklist; rotation/blacklist `needs-human` if risky; safe defaults (no auto-rotation).
     "rest_framework_simplejwt.token_blacklist",
-    # custom user; roles patient/doctor/admin-ml; object permissions; no PII; no clinical; no hard-coded model.
+    # custom user; roles patient/doctor/admin-ml; object permissions; no PII in events/logs; no hard-coded model.
     "accounts",
+    # minimal non-clinical CQRS triage slice; no clinical fields; no diagnosis; no model in this slice.
+    "triage",
+    # SQL + Redis hybrid document store; no clinical data; no PII in events/logs; no secrets.
+    "hybrid",
     # CORS secure; not allow-all; `CORS_ALLOWED_ORIGINS` env; no secrets.
     "corsheaders",
+    # Swagger/OpenAPI UI (`drf-spectacular`) for implemented APIs; frozen `contracts/openapi` remains source-of-truth.
+    "drf_spectacular",
 ]
 
 # Custom user model; pseudonymous; no PII; no `email`; roles `patient`/`doctor`/`admin-ml`.
@@ -136,8 +142,30 @@ DATABASES = {
         default=f"sqlite:///{os.fspath(BASE_DIR / 'db.sqlite3')}",
     ),
 }
-# CQRS command writes + transactional outbox consistency; not verified; no `migrate` on real PostgreSQL here.
+# CQRS command writes + transactional outbox consistency; production PostgreSQL; no `migrate` on real PostgreSQL here.
 DATABASES["default"]["ATOMIC_REQUESTS"] = True
+
+# ---------------------------------------------------------------------------
+# Redis cache + Celery broker + SQL + Redis hybrid NoSQL
+# ---------------------------------------------------------------------------
+# SQL + Redis hybrid chosen by user. Production Kafka + Spark + HDFS + HBase remain separate (`01-decisions.md` §9).
+# Redis for cache, Celery broker/result, and NoSQL key-value/document mirror. No secrets in code; no PII in events/logs.
+REDIS_URL = env.str("REDIS_URL", default="redis://localhost:6379/0")
+REDIS_CACHE_URL = env.str("REDIS_CACHE_URL", default=REDIS_URL)
+REDIS_NOSQL_URL = env.str("REDIS_NOSQL_URL", default="redis://localhost:6379/2")
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": REDIS_CACHE_URL,
+    },
+}
+
+CELERY_BROKER_URL = env.str("CELERY_BROKER_URL", default="redis://localhost:6379/3")
+CELERY_RESULT_BACKEND = env.str("CELERY_RESULT_BACKEND", default="redis://localhost:6379/4")
+CELERY_TASK_ALWAYS_EAGER = env.bool("CELERY_TASK_ALWAYS_EAGER", default=False)
+CELERY_TASK_EAGER_PROPAGATES = env.bool("CELERY_TASK_EAGER_PROPAGATES", default=True)
+CELERY_TIMEZONE = "UTC"
+
 
 # ---------------------------------------------------------------------------
 # Internationalization
@@ -182,6 +210,25 @@ REST_FRAMEWORK = {
         "anon": "60/min",
         "user": "240/min",
     },
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+
+# Swagger/OpenAPI (`drf-spectacular`). Anonymous docs; actual API endpoints remain JWT + role-gated; no secrets; no PII.
+# Frozen source-of-truth remains `contracts/openapi/medtriage.openapi.yaml`; generated schema is additive, not a rewrite.
+SCHEMA_VERSION = "1.0.0"
+SPECTACULAR_SETTINGS = {
+    "TITLE": "MedTriage-TN",
+    "DESCRIPTION": (
+        "Django 5.x + DRF + JWT MedTriage-TN API. Frozen OpenAPI contract `contracts/openapi/medtriage.openapi.yaml` "
+        "remains source-of-truth; generated Swagger lists implemented APIs. No PII; no diagnosis; no hard-coded model; "
+        "no clinical verification; `DOCTOR_REVIEW→VALIDATED` requires real doctor; `EMERGENCY→SAMU 190`."
+    ),
+    "VERSION": SCHEMA_VERSION,
+    "SCHEMA_VERSION": SCHEMA_VERSION,
+    "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
+    "SERVE_AUTHENTICATION": [],
+    "SERVE_INCLUDE_SCHEMA": False,
+    "COMPONENT_SPLIT_REQUEST": False,
 }
 
 # JWT signs with `SECRET_KEY`; no separate committed secret; no PII in claims.
