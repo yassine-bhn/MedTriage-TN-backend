@@ -90,6 +90,8 @@ INSTALLED_APPS = [
     "hybrid",
     # CORS secure; not allow-all; `CORS_ALLOWED_ORIGINS` env; no secrets.
     "corsheaders",
+    # Swagger/OpenAPI UI (`drf-spectacular`) for implemented APIs; frozen `contracts/openapi` remains source-of-truth.
+    "drf_spectacular",
 ]
 
 # Custom user model; pseudonymous; no PII; no `email`; roles `patient`/`doctor`/`admin-ml`.
@@ -208,6 +210,25 @@ REST_FRAMEWORK = {
         "anon": "60/min",
         "user": "240/min",
     },
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+
+# Swagger/OpenAPI (`drf-spectacular`). Anonymous docs; actual API endpoints remain JWT + role-gated; no secrets; no PII.
+# Frozen source-of-truth remains `contracts/openapi/medtriage.openapi.yaml`; generated schema is additive, not a rewrite.
+SCHEMA_VERSION = "1.0.0"
+SPECTACULAR_SETTINGS = {
+    "TITLE": "MedTriage-TN",
+    "DESCRIPTION": (
+        "Django 5.x + DRF + JWT MedTriage-TN API. Frozen OpenAPI contract `contracts/openapi/medtriage.openapi.yaml` "
+        "remains source-of-truth; generated Swagger lists implemented APIs. No PII; no diagnosis; no hard-coded model; "
+        "no clinical verification; `DOCTOR_REVIEW→VALIDATED` requires real doctor; `EMERGENCY→SAMU 190`."
+    ),
+    "VERSION": SCHEMA_VERSION,
+    "SCHEMA_VERSION": SCHEMA_VERSION,
+    "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
+    "SERVE_AUTHENTICATION": [],
+    "SERVE_INCLUDE_SCHEMA": False,
+    "COMPONENT_SPLIT_REQUEST": False,
 }
 
 # JWT signs with `SECRET_KEY`; no separate committed secret; no PII in claims.

@@ -22,6 +22,8 @@ dependencies = [
     "djangorestframework-simplejwt>=5.3,<6.0",
     "django-environ>=0.11,<1.0",
     "django-cors-headers>=4.3,<5.0",
+    # Swagger/OpenAPI UI generated from implemented DRF APIs; frozen contract `contracts/openapi` remains source-of-truth.
+    "drf-spectacular>=0.27,<1.0",
     # `01-decisions.md` §2: Celery + Redis + PostgreSQL production stack.
     "Celery>=5.3,<6.0",
     "redis>=5.0,<7.0",
