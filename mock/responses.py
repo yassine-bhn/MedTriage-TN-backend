@@ -3,7 +3,7 @@
 proposal; not a medical device; no diagnosis; `01-decisions.md` wins.
 wording "possible causes to discuss with a doctor"/"findings for the doctor to review";
 always urgency + emergency SAMU 190; doctor always in the loop; DOCTOR_REVIEW→VALIDATED; EMERGENCY→SAMU 190.
-`imaging` slot fixed; other slots `TBD`; adapter `mock`; version `TBD`; `model_versions`; `schema_version`.
+`imaging` slot fixed; `model_versions=[]`; no placeholder; `schema_version`.
 `reviewed_by: pending`. no silent drop + DLQ `needs-human`.
 """
 
@@ -17,10 +17,8 @@ SCHEMA_VERSION = "1.0.0"
 SYNTHETIC_CASE_ID = "case-synthetic-0001"
 SYNTHETIC_ACTOR_ID = "actor-synthetic-doctor-0001"
 
-# no hard-coded model; mock adapter; `imaging` slot fixed; other slots `TBD`; version `TBD`
-MOCK_MODEL_VERSIONS: list[dict[str, str]] = [
-    {"slot": "imaging", "adapter": "mock", "version": "TBD"},
-]
+# no hard-coded model; no model picked; no placeholder; `model_versions=[]`; `imaging` slot fixed
+MOCK_MODEL_VERSIONS: list[dict[str, str]] = []  # no model picked; no hard-coded model; no placeholder
 
 WORDING: dict[str, Any] = {
     "possible_causes_label": "possible causes to discuss with a doctor",
@@ -132,7 +130,7 @@ def doctor_queue_dto() -> dict[str, Any]:
 
 
 def model_versions_dto() -> dict[str, Any]:
-    """Read-only `model_versions`; no hard-coded model; `imaging` fixed; other slots `TBD`; `schema_version`."""
+    """Read-only `model_versions`; no hard-coded model; `imaging` fixed; no placeholder; `schema_version`."""
     return {
         "schema_version": SCHEMA_VERSION,
         "model_versions": MOCK_MODEL_VERSIONS,
