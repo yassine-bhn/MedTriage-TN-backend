@@ -25,6 +25,8 @@ IDEMPOTENCY_KEY_RE = r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
 class RejectUnknownFieldsSerializer(serializers.Serializer):
     """DRF ignores unknown fields by default; reject them for additionalProperties=false."""
 
+    reject_transcript = True  # `SubmitCase` rejects transcript; `ConfirmTranscript` allows it.
+
     def to_internal_value(self, data):
         if isinstance(data, dict):
             unknown = sorted(set(data.keys()) - set(self.fields.keys()))
@@ -32,7 +34,7 @@ class RejectUnknownFieldsSerializer(serializers.Serializer):
                 raise serializers.ValidationError(
                     {field: "Unknown field; additionalProperties=false; not accepted in this slice." for field in unknown}
                 )
-            if "transcript" in data:
+            if self.reject_transcript and "transcript" in data:
                 raise serializers.ValidationError(
                     {"transcript": "transcript not accepted; no transcript storage; no PII detection in this slice."}
                 )
@@ -110,6 +112,46 @@ class CaseDTOSerializer(RejectUnknownFieldsSerializer):
     created_at = serializers.DateTimeField(required=False, read_only=True)
     updated_at = serializers.DateTimeField(required=False, read_only=True)
     partial = serializers.BooleanField(required=False, default=False, read_only=True)
+
+
+# ----------------------------- contract-parity command serializers -----------------------------
+
+class ConfirmTranscriptSerializer(RejectUnknownFieldsSerializer):
+    reject_transcript = False  # `ConfirmTranscript` accepts synthetic transcript; no PII in logs/events; no silent use
+
+    case_id = serializers.CharField(required=True, max_length=64)
+    idempotency_key = serializers.RegexField(regex=IDEMPOTENCY_KEY_RE, required=True, max_length=128)
+    confirmed = serializers.BooleanField(required=True)
+    transcript = serializers.CharField(required=False, allow_blank=True, allow_null=True, max_length=20000, default=None)
+
+
+class ReuploadImagingSerializer(RejectUnknownFieldsSerializer):
+    case_id = serializers.CharField(required=True, max_length=64)
+    idempotency_key = serializers.RegexField(regex=IDEMPOTENCY_KEY_RE, required=True, max_length=128)
+    reason = serializers.CharField(required=False, allow_blank=True, allow_null=True, max_length=512, default=None)
+
+
+class ValidateReportSerializer(RejectUnknownFieldsSerializer):
+    case_id = serializers.CharField(required=True, max_length=64)
+    idempotency_key = serializers.RegexField(regex=IDEMPOTENCY_KEY_RE, required=True, max_length=128)
+    actor_role = serializers.ChoiceField(choices=("doctor",), required=True)  # contract const doctor; no role elevation
+    actor_id = serializers.CharField(required=False, allow_blank=True, allow_null=True, max_length=64, default=None)
+    signature = serializers.CharField(required=False, allow_blank=True, allow_null=True, max_length=255, default=None)
+    reviewed_by = serializers.CharField(required=False, allow_blank=True, allow_null=True, max_length=128, default=None)
+    final_label = serializers.CharField(required=False, allow_blank=True, allow_null=True, max_length=255, default=None)
+
+
+class RejectReportSerializer(RejectUnknownFieldsSerializer):
+    case_id = serializers.CharField(required=True, max_length=64)
+    idempotency_key = serializers.RegexField(regex=IDEMPOTENCY_KEY_RE, required=True, max_length=128)
+    actor_role = serializers.ChoiceField(choices=("doctor",), required=True)  # contract const doctor; no role elevation
+    actor_id = serializers.CharField(required=False, allow_blank=True, allow_null=True, max_length=64, default=None)
+    reason = serializers.CharField(required=False, allow_blank=True, allow_null=True, max_length=512, default=None)
+
+
+class RetryFailedSerializer(RejectUnknownFieldsSerializer):
+    case_id = serializers.CharField(required=True, max_length=64)
+    idempotency_key = serializers.RegexField(regex=IDEMPOTENCY_KEY_RE, required=True, max_length=128)
 
 
 COMMAND_NAME = COMMAND_SUBMIT_CASE

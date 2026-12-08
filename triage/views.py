@@ -12,7 +12,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.permissions import IsDoctor, IsDoctorOrAdminMl
 from accounts.roles import ROLE_ADMIN_ML
+from triage import commands
 from triage.models import (
     CASE_STATES,
     COMMAND_SUBMIT_CASE,
@@ -24,7 +26,16 @@ from triage.models import (
     CaseState,
     new_correlation_id,
 )
-from triage.serializers import CaseDTOSerializer, CommandResultSerializer, SubmitCaseSerializer
+from triage.serializers import (
+    CaseDTOSerializer,
+    CommandResultSerializer,
+    ConfirmTranscriptSerializer,
+    RejectReportSerializer,
+    ReuploadImagingSerializer,
+    RetryFailedSerializer,
+    SubmitCaseSerializer,
+    ValidateReportSerializer,
+)
 
 
 def _canonical_payload(data: dict) -> str:
@@ -186,3 +197,158 @@ class CaseStateListView(APIView):
 
     def get(self, request) -> Response:
         return Response({"schema_version": SCHEMA_VERSION, "states": list(CASE_STATES)})
+
+
+# ----------------------------- contract-parity queries (read-only) -----------------------------
+
+def _wording() -> dict:
+    return {
+        "possible_causes_label": SAFE_POSSIBLE_CAUSES,
+        "findings_label": SAFE_FINDINGS,
+        "no_diagnosis": True,
+        "doctor_always_in_loop": True,
+        "emergency_samu_190": True,
+        "not_a_medical_device": True,
+    }
+
+
+def _report_dto(case: Case) -> dict:
+    """Read-only ReportDTO; NOT a diagnosis; no invented clinical; always urgency + SAMU 190; no PII."""
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "case_id": case.case_id,
+        "state": case.state,
+        "urgency": _urgency(),
+        "wording": _wording(),
+        "possible_causes": [],  # possible causes to discuss with a doctor; no invented clinical content
+        "findings": [],  # findings for the doctor to review; no invented clinical content
+        "partial": False,
+        "warnings": [],
+        "model_versions": commands.model_versions(),
+        "reviewed_by": case.reviewed_by or "pending",  # `pending→signed`; pseudonymous; no PII
+    }
+
+
+class ReportDTOView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, case_id) -> Response:
+        case = get_object_or_404(Case, case_id=str(case_id))
+        user_role = getattr(request.user, "role", None)
+        if case.owner_user_id != request.user.pk and user_role != ROLE_ADMIN_ML:
+            return Response({"detail": "Object permission denied."}, status=status.HTTP_403_FORBIDDEN)
+        return Response(_report_dto(case), status=status.HTTP_200_OK)
+
+
+class DoctorQueueView(APIView):
+    permission_classes = [IsAuthenticated, IsDoctorOrAdminMl]
+
+    def get(self, request) -> Response:
+        items = [
+            {
+                "case_id": c.case_id,
+                "state": c.state,
+                "urgency": _urgency(),
+                "model_versions": [],
+            }
+            for c in Case.objects.filter(state=CaseState.DOCTOR_REVIEW.value).order_by("id")
+        ]
+        return Response({"schema_version": SCHEMA_VERSION, "items": items}, status=status.HTTP_200_OK)
+
+
+class ModelVersionsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request) -> Response:
+        return Response(
+            {
+                "schema_version": SCHEMA_VERSION,
+                "model_versions": commands.model_versions(),
+                "imaging_slot": "imaging",
+                "no_hardcoded_model": True,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+# ----------------------------- contract-parity commands (CQRS) -----------------------------
+
+class ConfirmTranscriptView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request) -> Response:
+        serializer = ConfirmTranscriptSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        d = dict(serializer.validated_data)
+        return commands.confirm_transcript(
+            case_id=d["case_id"],
+            idempotency_key=d["idempotency_key"],
+            confirmed=d["confirmed"],
+            transcript=d.get("transcript"),
+            user=request.user,
+        )
+
+
+class ReuploadImagingView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request) -> Response:
+        serializer = ReuploadImagingSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        d = dict(serializer.validated_data)
+        return commands.reupload_imaging(
+            case_id=d["case_id"],
+            idempotency_key=d["idempotency_key"],
+            reason=d.get("reason"),
+            user=request.user,
+        )
+
+
+class ValidateReportView(APIView):
+    permission_classes = [IsAuthenticated, IsDoctor]  # DOCTOR_REVIEW→VALIDATED requires real doctor; no admin-ml
+
+    def post(self, request) -> Response:
+        serializer = ValidateReportSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        d = dict(serializer.validated_data)
+        return commands.validate_report(
+            case_id=d["case_id"],
+            idempotency_key=d["idempotency_key"],
+            actor_role=d["actor_role"],
+            actor_id=d.get("actor_id"),
+            signature=d.get("signature"),
+            reviewed_by=d.get("reviewed_by"),
+            final_label=d.get("final_label"),
+            user=request.user,
+        )
+
+
+class RejectReportView(APIView):
+    permission_classes = [IsAuthenticated, IsDoctor]  # doctor rejects; no admin-ml
+
+    def post(self, request) -> Response:
+        serializer = RejectReportSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        d = dict(serializer.validated_data)
+        return commands.reject_report(
+            case_id=d["case_id"],
+            idempotency_key=d["idempotency_key"],
+            actor_role=d["actor_role"],
+            actor_id=d.get("actor_id"),
+            reason=d.get("reason"),
+            user=request.user,
+        )
+
+
+class RetryFailedView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request) -> Response:
+        serializer = RetryFailedSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        d = dict(serializer.validated_data)
+        return commands.retry_failed(
+            case_id=d["case_id"],
+            idempotency_key=d["idempotency_key"],
+            user=request.user,
+        )

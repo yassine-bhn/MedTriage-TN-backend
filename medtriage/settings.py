@@ -251,3 +251,9 @@ SIMPLE_JWT = {
     # no PII; no hard-coded model; no clinical.
 }
 # Secure token storage mobile `TBD` `needs-human`. No real patient data. No secrets committed.
+
+
+# CH6 prototype mode (user,2026-12-03): explicit, server-visible, default off in production;
+# synthetic labeled output only; NEVER downgrades clinical safety; no real clinical output in prototype;
+# no PII; no invented clinical claims; no medical claims from voice; not fed to training/eval/promotion.
+PROTOTYPE_MODE = __import__('os').environ.get('PROTOTYPE_MODE', '0') in ('1', 'true', 'True', 'yes')
